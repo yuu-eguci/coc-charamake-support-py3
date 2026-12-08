@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker compose build app dev
+      - name: Lint
+        run: |
+          docker compose run --rm dev ruff check .
+          docker compose run --rm dev ruff format --check .
+      - name: Test
+        run: docker compose run --rm dev
+      - name: Smoke test
+        run: |
+          docker compose up -d app
+          for _ in $(seq 1 30); do
+            curl -sf -o /dev/null http://127.0.0.1:6080/vnc.html && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:6080/vnc.html
+          test -n "$(docker compose ps --status running -q app)"
+          docker compose logs app
+          docker compose down
